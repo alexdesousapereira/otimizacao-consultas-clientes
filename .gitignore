@@ -11,3 +11,7 @@ data/
 
 # Claude local
 .claude/settings.local.json
+
+# Saídas do benchmark (mantém só a pasta)
+resultados/*
+!resultados/.gitkeep

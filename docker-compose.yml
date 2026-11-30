@@ -1,0 +1,53 @@
+# Ambiente da aula: banco PostgreSQL + simulador de dados em Python
+name: aula-otimizacao
+
+services:
+  db:
+    image: postgres:16
+    container_name: aula_db
+    environment:
+      POSTGRES_DB: comercial
+      POSTGRES_USER: aula
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aula123}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data      # volume nomeado (fora do OneDrive)
+      - ./sql:/docker-entrypoint-initdb.d:ro # cria o schema na primeira subida
+      - ./sql:/sql:ro                        # para reaplicar scripts manualmente
+    shm_size: 1gb
+    command: >
+      postgres
+      -c shared_buffers=1GB
+      -c work_mem=128MB
+      -c maintenance_work_mem=1GB
+      -c effective_cache_size=4GB
+      -c max_wal_size=8GB
+      -c max_parallel_workers_per_gather=4
+      -c jit=off
+      -c random_page_cost=1.1
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aula -d comercial"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  simulador:
+    build: ./simulador
+    container_name: aula_simulador
+    profiles: ["tools"]          # só roda via "docker compose run"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: comercial
+      PGUSER: aula
+      PGPASSWORD: ${POSTGRES_PASSWORD:-aula123}
+    volumes:
+      - ./resultados:/app/resultados
+      - ./sql:/app/sql:ro
+
+volumes:
+  pgdata:
