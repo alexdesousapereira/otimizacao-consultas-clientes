@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Dados gerados / volumes
+data/
+*.csv
+*.parquet
+
+# Claude local
+.claude/settings.local.json
