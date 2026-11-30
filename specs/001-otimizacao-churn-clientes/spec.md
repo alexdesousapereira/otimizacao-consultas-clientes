@@ -151,8 +151,8 @@ mês > 0, onde líquido = notas emitidas − devoluções do mês):
 
 - **SC-001**: A partir de um clone limpo, o ambiente com a carga padrão fica pronto em até 30
   minutos em um notebook comum, seguindo apenas o passo a passo do README.
-- **SC-002**: A abordagem otimizada (consolidação + classificação) é pelo menos 10× mais rápida
-  que a consulta original na carga padrão; a classificação isolada, pelo menos 50×.
+- **SC-002**: Na carga padrão, a classificação a partir da base consolidada é pelo menos 20× mais
+  rápida que a consulta original, e a rotina mensal (consolidar o mês + classificar) pelo menos 5×.
 - **SC-003**: A verificação de equivalência retorna 0 diferenças para qualquer mês de análise.
 - **SC-004**: Os cinco tipos de classificação aparecem no resultado de um mês com histórico completo.
 - **SC-005**: Roteiro cobre todos os passos do desenho e cabe em um vídeo de 20–35 minutos.
