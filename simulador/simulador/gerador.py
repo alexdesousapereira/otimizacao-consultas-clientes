@@ -1,10 +1,10 @@
-"""Geração dos dados fictícios: carga inicial (~50 M itens) e modo diário."""
+"""Geração dos dados fictícios: carga completa (~50 M itens)."""
 from __future__ import annotations
 
 import calendar
 import json
 import time
-from datetime import date, timedelta
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -24,10 +24,6 @@ def mes_inicio(P: ParametrosCarga, m: int) -> date:
     """Data do 1º dia do mês de índice m (0 = mês de início da carga)."""
     total = P.inicio.year * 12 + (P.inicio.month - 1) + m
     return date(total // 12, total % 12 + 1, 1)
-
-
-def indice_mes(P: ParametrosCarga, d: date) -> int:
-    return (d.year * 12 + d.month - 1) - (P.inicio.year * 12 + P.inicio.month - 1)
 
 
 def dias_no_mes(d: date) -> int:
@@ -225,8 +221,8 @@ def carga_inicial(P: ParametrosCarga, forcar: bool = False) -> None:
         print(f"  [{m + 1:02d}/{P.meses}] {ini:%Y-%m}: {len(itens):>10,} itens | {len(devs):>8,} devoluções "
               f"| acumulado {total_itens:>12,} | {fmt_tempo(time.perf_counter() - t0)}")
 
-    print("  criando PKs e índices (06_indices.sql)...")
-    executar_arquivo(conn, "06_indices.sql")
+    print("  criando PKs e índices (05_indices.sql)...")
+    executar_arquivo(conn, "05_indices.sql")
     print("  VACUUM ANALYZE...")
     for t in ("cliente", "produto", "nf", "nf_dev"):
         conn.execute(f"VACUUM ANALYZE {t}")
@@ -240,65 +236,10 @@ def carga_inicial(P: ParametrosCarga, forcar: bool = False) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Modo diário
+# Parâmetros gravados pela carga
 # ---------------------------------------------------------------------------
-DEVOLUCOES_DO_DIA = """
-INSERT INTO nf_dev (id_dev, id_nf, nr_item, id_cliente, dt_devolucao, qtd, vl_total)
-SELECT %(prox)s + row_number() OVER (ORDER BY id_nf, nr_item) - 1,
-       id_nf, nr_item, id_cliente, %(dia)s, qtd_dev, round(qtd_dev * vl_unitario, 2)
-FROM (
-    SELECT id_nf, nr_item, id_cliente, vl_unitario,
-           1 + floor(random() * qtd)::int AS qtd_dev,
-           random()                       AS sorteio
-    FROM (SELECT id_nf, nr_item, id_cliente, qtd, vl_unitario
-          FROM nf
-          WHERE dt_emissao >= %(dia)s::date - 45 AND dt_emissao < %(dia)s::date
-          ORDER BY id_nf, nr_item) recentes
-) s
-WHERE sorteio < %(taxa)s
-"""
-
-
 def carregar_parametros(conn: psycopg.Connection) -> ParametrosCarga:
     row = conn.execute("SELECT parametros FROM simulacao_parametro WHERE id = 1").fetchone()
     if not row:
         raise SystemExit("Nenhuma carga inicial encontrada. Rode 'carga-inicial' primeiro.")
     return ParametrosCarga.from_json(row[0])
-
-
-def diario(dias: int = 1, consolidar: bool = False) -> None:
-    conn = conectar()
-    P = carregar_parametros(conn)
-    perfis = gerar_perfis(P)
-    _, preco, acumulado = gerar_produtos(P)
-    ultimo, max_nf, max_dev = conn.execute(
-        "SELECT (SELECT max(dt_emissao) FROM nf), (SELECT max(id_nf) FROM nf), "
-        "(SELECT coalesce(max(id_dev), 0) FROM nf_dev)").fetchone()
-    prox_nf, prox_dev = max_nf + 1, max_dev + 1
-    primeiro_dia = ultimo + timedelta(days=1)
-
-    for i in range(dias):
-        dia = ultimo + timedelta(days=i + 1)
-        t0 = time.perf_counter()
-        rng = np.random.default_rng([P.seed, dia.toordinal()])
-        m = indice_mes(P, dia)
-        elegivel = (perfis["entrada"] <= m) & (m < perfis["saida"])
-        prob_dia = perfis["prob"] * (1 + P.nfs_extra_por_mes) / dias_no_mes(dia)
-        compra = elegivel & (rng.random(P.clientes) < prob_dia)
-        cli_nf = np.nonzero(compra)[0] + 1
-        data_nf = np.full(len(cli_nf), np.datetime64(dia, "D"))
-
-        itens = gerar_itens(rng, P, cli_nf, data_nf, prox_nf, preco, acumulado)
-        copiar_dataframe(conn, "nf", itens)
-        conn.execute("SELECT setseed(%s)", ((dia.toordinal() % 10000) / 10000,))
-        cur = conn.execute(DEVOLUCOES_DO_DIA, {"prox": prox_dev, "dia": dia, "taxa": P.taxa_devolucao / 46})
-        n_dev = cur.rowcount
-        prox_nf += len(cli_nf)
-        prox_dev += n_dev
-        print(f"  {dia}: {len(cli_nf):,} notas | {len(itens):,} itens | {n_dev:,} devoluções "
-              f"| {fmt_tempo(time.perf_counter() - t0)}")
-
-    conn.execute("ANALYZE nf; ANALYZE nf_dev;")
-    if consolidar:
-        print(f"Consolidando meses afetados: {primeiro_dia:%Y-%m} a {dia:%Y-%m}")
-        conn.execute("CALL sp_gera_fat_cliente_mes(%s, %s)", (primeiro_dia, dia))

@@ -3,9 +3,13 @@
 Material do vídeo do YouTube: um case real em que uma consulta de classificação de clientes (churn)
 levava mais de 1 hora e passou a rodar em segundos, sem mudar a regra de negócio.
 
-- **Antes**: view que aplica as regras direto em ~50 milhões de itens de nota fiscal.
-- **Depois**: procedure que consolida o faturamento por cliente e mês em uma tabela intermediária +
+- **Antes**: uma consulta SQL que aplica as regras direto em ~50 milhões de itens de nota fiscal
+  ([sql/02_consulta_lenta.sql](sql/02_consulta_lenta.sql)) – você roda ela direto no seu cliente SQL.
+- **Depois**: procedure que monta uma tabela intermediária com o faturamento por cliente e mês +
   procedure que classifica a partir dela.
+
+Não há atualização incremental: a base é gerada em uma carga completa e a tabela intermediária é
+sempre recriada inteira.
 
 ## Pré-requisitos
 
@@ -15,7 +19,7 @@ levava mais de 1 hora e passou a rodar em segundos, sem mudar a regra de negóci
 ## Passo a passo
 
 ```bash
-# 1. sobe o PostgreSQL (o schema é criado automaticamente pelos scripts de sql/)
+# 1. sobe o PostgreSQL (tabelas e procedures são criadas automaticamente pelos scripts de sql/)
 docker compose up -d db
 
 # 2. gera a base (~50 M itens, 200 mil clientes, 36 meses). Leva ~10 min.
@@ -24,38 +28,38 @@ docker compose run --rm simulador carga-inicial
 
 # 3. confere volumes
 docker compose run --rm simulador status
+```
 
-# 4. DEPOIS (parte 1): tabela intermediária cliente x mês
+**4. ANTES** – abra [sql/02_consulta_lenta.sql](sql/02_consulta_lenta.sql) no DBeaver/psql, ajuste o
+mês na linha marcada com `<<<` e execute. Via terminal:
+
+```bash
+docker exec -i aula_db psql -U aula -d comercial < sql/02_consulta_lenta.sql
+```
+
+```bash
+# 5. DEPOIS (parte 1): recria a tabela intermediária cliente x mês
 docker compose run --rm simulador consolidar
 
-# 5. DEPOIS (parte 2): classificação do mês
+# 6. DEPOIS (parte 2): classificação do mês
 docker compose run --rm simulador classificar --mes 2026-10
 
-# 6. prova de equivalência: view lenta x procedure (espera-se 0 diferenças)
+# 7. prova de equivalência: consulta lenta x procedure (espera-se 0 diferenças)
 docker compose run --rm simulador validar --mes 2026-10
 
-# 7. benchmark antes x depois -> resultados/benchmark_2026-10.md
+# 8. benchmark antes x depois -> resultados/benchmark_2026-10.md
 docker compose run --rm simulador benchmark --mes 2026-10
-
-# 8. rotina diária: gera o próximo dia e reprocessa só o mês afetado
-docker compose run --rm simulador diario --dias 1 --consolidar
 ```
 
 Conectar com um cliente SQL (DBeaver, psql, etc.): `localhost:5433`, banco `comercial`,
 usuário `aula`, senha `aula123` (altere em `.env`, veja `.env.example`).
 
 ```sql
--- ANTES
-UPDATE param_analise SET mes_analise = DATE '2026-10-01';
-SELECT classificacao, count(*) FROM vw_classificacao_clientes_lenta GROUP BY 1;
-
 -- DEPOIS
-CALL sp_gera_fat_cliente_mes(DATE '2026-10-01', DATE '2026-10-01');
+CALL sp_gera_fat_cliente_mes();
 CALL sp_classifica_clientes(DATE '2026-10-01');
-SELECT classificacao, count(*) FROM classificacao_cliente WHERE mes_analise = DATE '2026-10-01' GROUP BY 1;
-
--- PROVA
-SELECT * FROM fn_valida_equivalencia(DATE '2026-10-01');
+SELECT classificacao, count(*) FROM classificacao_cliente
+WHERE mes_analise = DATE '2026-10-01' GROUP BY 1;
 ```
 
 ## Regras de negócio
@@ -73,17 +77,16 @@ M = mês analisado. "Comprou no mês" = (notas − devoluções) do cliente no m
 ## Estrutura
 
 ```text
-docker-compose.yml        banco (PostgreSQL 16) + simulador (Python)
-sql/01_schema.sql         PASSO 1 – tabelas de origem (cliente, produto, nf, nf_dev)
-sql/02_view_lenta.sql     PASSO 2 – ANTES: vw_classificacao_clientes_lenta
-sql/03_fat_cliente_mes.sql PASSO 3 – DEPOIS: tabela intermediária + sp_gera_fat_cliente_mes
-sql/04_classificacao.sql  PASSO 4 – DEPOIS: sp_classifica_clientes
-sql/05_validacao.sql      PASSO 5 – prova: fn_valida_equivalencia
-sql/06_indices.sql        índices da base de origem (criados após a carga)
-simulador/                gerador de dados + benchmark (CLI)
-aula/roteiro.md           roteiro de gravação
+docker-compose.yml          banco (PostgreSQL 16) + simulador (Python)
+sql/01_schema.sql           PASSO 1 – tabelas de origem (cliente, produto, nf, nf_dev)
+sql/02_consulta_lenta.sql   PASSO 2 – ANTES: consulta SQL pura (regras no detalhe)
+sql/03_fat_cliente_mes.sql  PASSO 3 – DEPOIS: tabela intermediária + sp_gera_fat_cliente_mes()
+sql/04_classificacao.sql    PASSO 4 – DEPOIS: sp_classifica_clientes
+sql/05_indices.sql          índices da base de origem (criados após a carga)
+simulador/                  gerador de dados, validação (PASSO 5) e benchmark (CLI)
+aula/roteiro.md             roteiro de gravação
 aula/aula-otimizacao.excalidraw  desenho passo a passo (abrir em excalidraw.com)
-specs/                    especificação Spec Kit (spec, plano, tarefas)
+specs/                      especificação Spec Kit (spec, plano, tarefas)
 ```
 
 ## Limpar tudo

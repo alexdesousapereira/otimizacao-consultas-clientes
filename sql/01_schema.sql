@@ -1,7 +1,7 @@
 -- =====================================================================
 -- PASSO 1 - Base de origem (o "mundo real" do case)
 -- Tabelas no nível mais detalhado: item de nota fiscal e item devolvido.
--- PKs e índices ficam em 06_indices.sql (criados depois da carga massiva).
+-- PKs e índices ficam em 05_indices.sql (criados depois da carga massiva).
 -- =====================================================================
 
 CREATE TABLE IF NOT EXISTS cliente (
@@ -44,15 +44,7 @@ CREATE TABLE IF NOT EXISTS nf_dev (
     vl_total      numeric(14,2)  NOT NULL
 );
 
--- Mês de análise usado pela view "original" (view não recebe parâmetro)
-CREATE TABLE IF NOT EXISTS param_analise (
-    id           smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    mes_analise  date NOT NULL CHECK (mes_analise = date_trunc('month', mes_analise)::date)
-);
-INSERT INTO param_analise (id, mes_analise) VALUES (1, DATE '2026-10-01')
-ON CONFLICT (id) DO NOTHING;
-
--- Parâmetros da última carga do simulador (permite o modo diário reproduzível)
+-- Parâmetros da última carga do simulador (para conferência e relatório)
 CREATE TABLE IF NOT EXISTS simulacao_parametro (
     id          smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     parametros  jsonb       NOT NULL,

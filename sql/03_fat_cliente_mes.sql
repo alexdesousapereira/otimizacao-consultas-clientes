@@ -2,54 +2,58 @@
 -- PASSO 3 - DEPOIS (parte 1): tabela intermediária cliente x mês
 --
 -- Em vez de aplicar as regras sobre ~50 milhões de itens, consolidamos
--- UMA vez o faturamento líquido por cliente e mês (~4 milhões de linhas).
--- A procedure é incremental: reprocessa só o intervalo de meses pedido.
+-- o faturamento líquido por cliente e mês (~4 milhões de linhas).
+-- A procedure recria a tabela INTEIRA a cada execução (carga completa).
 --
---   CALL sp_gera_fat_cliente_mes(DATE '2023-12-01', DATE '2026-11-01'); -- carga completa
---   CALL sp_gera_fat_cliente_mes(DATE '2026-11-01', DATE '2026-11-01'); -- só o mês atual
+--   CALL sp_gera_fat_cliente_mes();
 -- =====================================================================
+
+-- Remove a versão antiga (com intervalo de meses), se existir
+DROP PROCEDURE IF EXISTS sp_gera_fat_cliente_mes(date, date);
 
 CREATE TABLE IF NOT EXISTS fat_cliente_mes (
     ano_mes       date           NOT NULL,  -- 1º dia do mês
     id_cliente    integer        NOT NULL,
-    vl_faturado   numeric(16,2)  NOT NULL DEFAULT 0,
-    vl_devolvido  numeric(16,2)  NOT NULL DEFAULT 0,
-    vl_liquido    numeric(16,2)  NOT NULL DEFAULT 0,
-    qtd_itens     integer        NOT NULL DEFAULT 0,
+    vl_faturado   numeric(16,2)  NOT NULL,
+    vl_devolvido  numeric(16,2)  NOT NULL,
+    vl_liquido    numeric(16,2)  NOT NULL,
+    qtd_itens     integer        NOT NULL,
     CONSTRAINT pk_fat_cliente_mes PRIMARY KEY (ano_mes, id_cliente)
 );
 
-CREATE OR REPLACE PROCEDURE sp_gera_fat_cliente_mes(p_mes_ini date, p_mes_fim date)
+CREATE OR REPLACE PROCEDURE sp_gera_fat_cliente_mes()
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_ini    date := date_trunc('month', p_mes_ini)::date;
-    v_fim    date := (date_trunc('month', p_mes_fim) + interval '1 month')::date; -- exclusivo
     v_linhas bigint;
 BEGIN
-    IF v_ini >= v_fim THEN
-        RAISE EXCEPTION 'Intervalo inválido: % a %', p_mes_ini, p_mes_fim;
-    END IF;
+    -- 0) Configuração só para esta carga (vale apenas dentro desta transação):
+    --    libera o paralelismo e dá memória para agregar sem despejar em disco.
+    PERFORM set_config('max_parallel_workers_per_gather', '6', true);
+    PERFORM set_config('parallel_setup_cost', '0', true);
+    PERFORM set_config('parallel_tuple_cost', '0', true);
+    PERFORM set_config('work_mem', '256MB', true);
 
-    -- 1) Apaga o intervalo (idempotente: pode rodar quantas vezes quiser)
-    DELETE FROM fat_cliente_mes WHERE ano_mes >= v_ini AND ano_mes < v_fim;
+    -- 1) Recria do zero. CREATE TABLE AS permite paralelismo no PostgreSQL
+    --    (INSERT ... SELECT não permite), então a leitura dos 50 M é dividida
+    --    entre vários workers.
+    DROP TABLE IF EXISTS fat_cliente_mes;
 
-    -- 2) Consolida vendas e devoluções por cliente/mês em uma única passada
-    INSERT INTO fat_cliente_mes (ano_mes, id_cliente, vl_faturado, vl_devolvido, vl_liquido, qtd_itens)
+    CREATE TABLE fat_cliente_mes AS
     SELECT ano_mes,
            id_cliente,
-           SUM(vl_faturado),
-           SUM(vl_devolvido),
-           SUM(vl_faturado) - SUM(vl_devolvido),
-           SUM(qtd_itens)
+           SUM(vl_faturado)::numeric(16,2)                     AS vl_faturado,
+           SUM(vl_devolvido)::numeric(16,2)                    AS vl_devolvido,
+           (SUM(vl_faturado) - SUM(vl_devolvido))::numeric(16,2) AS vl_liquido,
+           SUM(qtd_itens)::integer                             AS qtd_itens
     FROM (
+        -- 2) Uma única leitura de vendas e devoluções, já agregada por cliente/mês
         SELECT date_trunc('month', dt_emissao)::date AS ano_mes,
                id_cliente,
                SUM(vl_total)  AS vl_faturado,
                0::numeric     AS vl_devolvido,
                COUNT(*)       AS qtd_itens
         FROM nf
-        WHERE dt_emissao >= v_ini AND dt_emissao < v_fim
         GROUP BY 1, 2
         UNION ALL
         SELECT date_trunc('month', dt_devolucao)::date,
@@ -58,15 +62,18 @@ BEGIN
                SUM(vl_total),
                0
         FROM nf_dev
-        WHERE dt_devolucao >= v_ini AND dt_devolucao < v_fim
         GROUP BY 1, 2
     ) mov
     GROUP BY ano_mes, id_cliente
-    -- Grava ordenado pela chave: as linhas de um mesmo mês ficam juntas no disco,
-    -- então ler "15 meses" vira leitura sequencial em vez de pular página por página.
+    -- 3) Grava ordenado pela chave: as linhas de um mesmo mês ficam juntas no disco,
+    --    então ler "15 meses" vira leitura sequencial em vez de pular página por página.
     ORDER BY ano_mes, id_cliente;
 
     GET DIAGNOSTICS v_linhas = ROW_COUNT;
-    RAISE NOTICE 'fat_cliente_mes: % linhas geradas para % a %', v_linhas, v_ini, v_fim - 1;
+
+    ALTER TABLE fat_cliente_mes ADD CONSTRAINT pk_fat_cliente_mes PRIMARY KEY (ano_mes, id_cliente);
+    ANALYZE fat_cliente_mes;
+
+    RAISE NOTICE 'fat_cliente_mes: % linhas geradas', v_linhas;
 END;
 $$;

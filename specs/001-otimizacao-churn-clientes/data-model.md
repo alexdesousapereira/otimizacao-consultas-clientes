@@ -13,7 +13,6 @@
 
 | Tabela | Uso |
 |--------|-----|
-| `param_analise` | 1 linha: `mes_analise date` (1º dia do mês) lida pela view lenta |
 | `simulacao_parametro` | 1 linha: parâmetros JSON da carga (semente, volume, período, `a`) |
 
 ## Otimização

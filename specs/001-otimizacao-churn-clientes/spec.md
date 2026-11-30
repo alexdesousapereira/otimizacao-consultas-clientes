@@ -12,6 +12,10 @@ devoluções (nf_dev) com ~50 milhões de registros. Entregar stack, ambiente co
 (view), versão otimizada (procedures + tabela intermediária cliente×mês), desenho Excalidraw passo a
 passo e roteiro no estilo de fala do autor."
 
+**Revisão 2026-11-30**: sem atualização incremental (sem modo diário e sem reprocessamento por
+intervalo de meses: tudo é recriado por completo) e sem view: o "antes" é uma consulta SQL pura,
+executada diretamente pelo autor.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Ambiente com dados massivos pronto para a aula (Priority: P1)
@@ -27,16 +31,15 @@ cerca de 50 milhões de itens de nota fiscal, devoluções, clientes e produtos,
 
 1. **Given** uma máquina com Docker, **When** o autor executa o comando de subida e a carga
    inicial, **Then** a base contém ~50 milhões de itens de nota (±10%) e devoluções (~5%).
-2. **Given** a carga inicial concluída, **When** o autor executa o simulador em modo diário,
-   **Then** apenas o dia seguinte ao último dia existente é gerado e inserido.
-3. **Given** a mesma semente, **When** a carga é refeita, **Then** os totais são idênticos.
+2. **Given** a mesma semente, **When** a carga é refeita, **Then** os totais são idênticos.
 
 ---
 
-### User Story 2 - Consulta original lenta (view) (Priority: P1)
+### User Story 2 - Consulta original lenta (SQL puro) (Priority: P1)
 
-O autor executa a consulta "como era antes": as regras de classificação aplicadas direto sobre o
-nível mais detalhado (itens de nota e devoluções), e mede o tempo.
+O autor abre um arquivo com a consulta "como era antes" (sem view, sem procedure), ajusta o mês de
+análise em uma única linha e executa: as regras de classificação aplicadas direto sobre o nível
+mais detalhado (itens de nota e devoluções), medindo o tempo.
 
 **Why this priority**: É o "antes" do case; o vídeo depende do contraste.
 
@@ -60,14 +63,12 @@ uma tabela intermediária; (2) aplicar as mesmas regras sobre essa tabela e grav
 
 **Acceptance Scenarios**:
 
-1. **Given** a base carregada, **When** a consolidação mensal é executada, **Then** existe uma
-   linha por cliente e mês com faturado, devolvido e líquido.
+1. **Given** a base carregada, **When** a consolidação é executada, **Then** a tabela é recriada
+   por completo com uma linha por cliente e mês (faturado, devolvido e líquido).
 2. **Given** a consolidação pronta, **When** a classificação é executada para o mês de análise,
    **Then** o resultado é idêntico ao da consulta lenta (0 diferenças).
 3. **Given** os dois tempos medidos, **When** o benchmark termina, **Then** o relatório mostra o
    tempo de cada abordagem e o ganho (vezes mais rápido).
-4. **Given** um novo dia gerado pelo simulador, **When** a consolidação incremental roda só para o
-   mês afetado, **Then** os demais meses não são reprocessados.
 
 ---
 
@@ -93,7 +94,7 @@ processo antes × depois) e um roteiro de gravação no seu estilo de fala.
 - Devolução de nota emitida em mês anterior: a devolução conta no mês da data de devolução.
 - Mês de análise sem 15 meses de histórico anterior: classificação usa o histórico disponível.
 - Cliente sem nenhuma compra nos períodos avaliados: não aparece no resultado.
-- Execução repetida das rotinas para o mesmo mês: substitui o resultado anterior (idempotente).
+- Execução repetida das rotinas: a consolidação é recriada e a classificação do mês substituída.
 
 ## Requirements *(mandatory)*
 
@@ -117,14 +118,16 @@ mês > 0, onde líquido = notas emitidas − devoluções do mês):
 - **FR-006**: Ambiente MUST subir com um comando e conter banco de dados e simulador de dados.
 - **FR-007**: Simulador MUST gerar carga inicial de volume configurável (padrão ~50 milhões de
   itens de nota em 36 meses) com perfis de clientes que produzam os cinco tipos de classificação.
-- **FR-008**: Simulador MUST ter modo diário que gera o próximo dia após o último existente.
+- **FR-008**: O projeto MUST NOT ter atualização incremental: a base é gerada em carga completa e
+  a tabela intermediária é sempre recriada inteira.
 - **FR-009**: Geração MUST ser determinística a partir de uma semente.
 
 **Consultas**:
 
-- **FR-010**: MUST existir uma consulta "original" (view) que aplica as regras direto no detalhe.
-- **FR-011**: MUST existir rotina que consolida faturamento líquido por cliente×mês, reprocessando
-  apenas o intervalo de meses informado.
+- **FR-010**: MUST existir uma consulta "original" em SQL puro (arquivo executável diretamente, sem
+  view) que aplica as regras direto no detalhe; o mês de análise é definido em uma única linha.
+- **FR-011**: MUST existir rotina que recria por completo a consolidação do faturamento líquido
+  por cliente×mês.
 - **FR-012**: MUST existir rotina que classifica clientes de um mês a partir da tabela consolidada
   e grava o resultado com o mês de análise.
 - **FR-013**: MUST existir verificação de equivalência entre as duas abordagens.
@@ -151,8 +154,10 @@ mês > 0, onde líquido = notas emitidas − devoluções do mês):
 
 - **SC-001**: A partir de um clone limpo, o ambiente com a carga padrão fica pronto em até 30
   minutos em um notebook comum, seguindo apenas o passo a passo do README.
-- **SC-002**: Na carga padrão, a classificação a partir da base consolidada é pelo menos 20× mais
-  rápida que a consulta original, e a rotina mensal (consolidar o mês + classificar) pelo menos 5×.
+- **SC-002**: Na carga padrão, a classificação a partir da base consolidada é pelo menos 10× mais
+  rápida que a consulta original; classificar 12 meses (consolidação completa uma vez + 12
+  classificações) é pelo menos 5× mais rápido que 12 execuções da consulta original; o processo de
+  um único mês (consolidação completa + classificação) não é mais lento que a consulta original.
 - **SC-003**: A verificação de equivalência retorna 0 diferenças para qualquer mês de análise.
 - **SC-004**: Os cinco tipos de classificação aparecem no resultado de um mês com histórico completo.
 - **SC-005**: Roteiro cobre todos os passos do desenho e cabe em um vídeo de 20–35 minutos.

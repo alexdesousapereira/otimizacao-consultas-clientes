@@ -23,23 +23,17 @@ def main() -> None:
     c.add_argument("--seed", type=int, default=d.seed)
     c.add_argument("--forcar", action="store_true", help="apaga a base existente")
 
-    di = sub.add_parser("diario", help="gera os próximos dias após o último existente")
-    di.add_argument("--dias", type=int, default=1)
-    di.add_argument("--consolidar", action="store_true", help="atualiza fat_cliente_mes dos meses afetados")
-
-    co = sub.add_parser("consolidar", help="CALL sp_gera_fat_cliente_mes")
-    co.add_argument("--de", help="AAAA-MM (padrão: início da base)")
-    co.add_argument("--ate", help="AAAA-MM (padrão: fim da base)")
+    sub.add_parser("consolidar", help="CALL sp_gera_fat_cliente_mes() - recria a tabela intermediária")
 
     cl = sub.add_parser("classificar", help="CALL sp_classifica_clientes")
     cl.add_argument("--mes", required=True, help="AAAA-MM")
 
-    va = sub.add_parser("validar", help="compara view lenta x procedure")
+    va = sub.add_parser("validar", help="compara consulta lenta x procedure")
     va.add_argument("--mes", required=True, help="AAAA-MM")
 
     be = sub.add_parser("benchmark", help="mede antes x depois e grava resultados/")
     be.add_argument("--mes", required=True, help="AAAA-MM")
-    be.add_argument("--sem-lenta", action="store_true", help="não executa a view lenta")
+    be.add_argument("--sem-lenta", action="store_true", help="não executa a consulta lenta")
 
     sub.add_parser("status", help="contagens e tamanhos")
 
@@ -48,10 +42,8 @@ def main() -> None:
         P = ParametrosCarga(linhas=a.linhas, clientes=a.clientes, produtos=a.produtos,
                             meses=a.meses, fim=a.fim, seed=a.seed)
         gerador.carga_inicial(P, forcar=a.forcar)
-    elif a.comando == "diario":
-        gerador.diario(a.dias, a.consolidar)
     elif a.comando == "consolidar":
-        bm.consolidar(a.de, a.ate)
+        bm.consolidar()
     elif a.comando == "classificar":
         bm.classificar(a.mes)
     elif a.comando == "validar":

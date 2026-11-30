@@ -1,7 +1,7 @@
 -- =====================================================================
 -- PASSO 4 - DEPOIS (parte 2): classificação sobre a tabela intermediária
 --
--- Mesmas regras da view lenta, mas lendo só 15 meses de fat_cliente_mes
+-- Mesmas regras da consulta lenta (02), mas lendo só 15 meses de fat_cliente_mes
 -- em UMA passada (bool_or com filtro por janela) e gravando o resultado.
 --
 --   CALL sp_classifica_clientes(DATE '2026-10-01');

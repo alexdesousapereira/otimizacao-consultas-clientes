@@ -8,10 +8,11 @@ import { fileURLToPath } from "node:url";
 const NUM = {
   linhasNf: "~50 milhões",
   linhasFat: "~4,2 milhões",
-  view: "4 min 12 s",
-  consolidaMes: "8,4 s",
-  classifica: "9,0 s",
-  ganho: "15x",
+  lenta: "1 min 04 s",
+  consolida: "55,6 s",
+  classifica: "4,1 s",
+  ganhoClass: "16x",
+  ganho12: "8x",
 };
 
 const els = [];
@@ -135,15 +136,15 @@ Y = 1150;
 secao(Y, 3, "Ferramentas / stack", COR.azul);
 caixa(0, Y + 100, 1120, 300, "", { cor: COR.ciano, tracejado: true });
 texto(20, Y + 110, "🐳 Docker Compose", 24);
-caixa(40, Y + 170, 420, 200, "🐍 Simulador Python\n(numpy + pandas + psycopg)\n\ncarga-inicial: ~50 M itens\ndiario: gera dia a dia", { cor: COR.amarelo, size: 18 });
+caixa(40, Y + 170, 420, 200, "🐍 Simulador Python\n(numpy + pandas + psycopg)\n\ncarga-inicial: ~50 M itens\n(carga completa, sem incremental)", { cor: COR.amarelo, size: 18 });
 seta(470, Y + 270, 640, Y + 270, { rotulo: "COPY" });
-caixa(650, Y + 170, 440, 200, "🐘 PostgreSQL 16\n\nnf · nf_dev · cliente · produto\nviews · procedures", { cor: COR.azul, size: 18 });
-caixa(1180, Y + 170, 360, 200, "📄 SQL\n01 schema\n02 view lenta\n03/04 procedures\n05 validação", { cor: COR.branco, size: 18 });
+caixa(650, Y + 170, 440, 200, "🐘 PostgreSQL 16\n\nnf · nf_dev · cliente · produto\ntabelas · procedures", { cor: COR.azul, size: 18 });
+caixa(1180, Y + 170, 360, 200, "📄 SQL\n01 schema\n02 consulta lenta\n03/04 procedures\n05 índices", { cor: COR.branco, size: 18 });
 seta(1170, Y + 270, 1100, Y + 270);
 
 // ---------------------------------------------------------------- 4. antes
 Y = 1620;
-secao(Y, 4, "ANTES – regras direto no detalhe (view)", COR.vermelho);
+secao(Y, 4, "ANTES – consulta SQL com regras direto no detalhe", COR.vermelho);
 caixa(0, Y + 110, 300, 110, `nf\n${NUM.linhasNf} itens`, { cor: COR.cinza, size: 20 });
 caixa(0, Y + 250, 300, 90, "nf_dev\ndevoluções", { cor: COR.cinza, size: 20 });
 const leituras = ["leitura 1: TA", "leitura 2: TP", "leitura 3: 12M", "leitura 4: SEQ"];
@@ -151,9 +152,9 @@ leituras.forEach((l, i) => {
   seta(310, Y + 160 + i * 30, 640, Y + 120 + i * 75, { cor: "#e03131" });
   texto(380, Y + 105 + i * 72, l, 16, { strokeColor: "#e03131" });
 });
-caixa(650, Y + 100, 470, 260, "vw_classificacao_clientes_lenta\n\nagrega cliente × mês\n4 VEZES sobre milhões de linhas\n+ gaps and islands", { cor: COR.vermelho, size: 19 });
+caixa(650, Y + 100, 470, 260, "02_consulta_lenta.sql\n(consulta SQL pura)\n\nagrega cliente × mês\n4 VEZES sobre milhões de linhas\n+ gaps and islands", { cor: COR.vermelho, size: 19 });
 seta(1130, Y + 230, 1220, Y + 230);
-caixa(1230, Y + 160, 310, 140, `⏱ ${NUM.view}`, { cor: COR.vermelho, size: 30 });
+caixa(1230, Y + 160, 310, 140, `⏱ ${NUM.lenta}`, { cor: COR.vermelho, size: 30 });
 
 // ---------------------------------------------------------------- 5. depois
 Y = 2080;
@@ -162,21 +163,21 @@ caixa(0, Y + 110, 260, 110, `nf\n${NUM.linhasNf}`, { cor: COR.cinza, size: 20 })
 caixa(0, Y + 250, 260, 90, "nf_dev", { cor: COR.cinza, size: 20 });
 seta(270, Y + 165, 340, Y + 210);
 seta(270, Y + 295, 340, Y + 240);
-caixa(350, Y + 150, 300, 130, "sp_gera_fat_\ncliente_mes\n(1 leitura, incremental)", { cor: COR.amarelo, size: 18 });
+caixa(350, Y + 150, 300, 130, "sp_gera_fat_\ncliente_mes()\n(recria tudo, 1 leitura)", { cor: COR.amarelo, size: 18 });
 seta(660, Y + 215, 720, Y + 215);
 caixa(730, Y + 140, 300, 150, `fat_cliente_mes\ncliente × mês\n${NUM.linhasFat} linhas`, { cor: COR.verde, size: 20 });
 seta(1040, Y + 215, 1100, Y + 215);
 caixa(1110, Y + 150, 230, 130, "sp_classifica_\nclientes\n(1 passada)", { cor: COR.amarelo, size: 18 });
 seta(1350, Y + 215, 1400, Y + 215);
 caixa(1410, Y + 140, 250, 150, "classificacao_\ncliente\n(gravada por mês)", { cor: COR.verde, size: 18 });
-texto(350, Y + 320, `⏱ mês: ${NUM.consolidaMes}  +  classificação: ${NUM.classifica}`, 24, { strokeColor: "#2f9e44" });
+texto(350, Y + 320, `⏱ consolidação: ${NUM.consolida}  +  classificação: ${NUM.classifica}`, 24, { strokeColor: "#2f9e44" });
 
 // ---------------------------------------------------------------- 6. prova
 Y = 2520;
 secao(Y, 6, "Prova: mesma regra, muito mais rápido", COR.roxo);
-caixa(0, Y + 100, 700, 170, "fn_valida_equivalencia(mês)\n\nview lenta EXCEPT procedure = 0\nprocedure EXCEPT view lenta = 0  ✅", { cor: COR.verde, size: 20 });
-caixa(760, Y + 100, 780, 170, `Benchmark\n\nview: ${NUM.view}  →  rotina mensal: ${NUM.ganho} mais rápida 🚀`, { cor: COR.amarelo, size: 22 });
-texto(0, Y + 300, "Lição: não aplique regra de negócio no grão mais fino se a regra é mensal — consolide primeiro, classifique depois.", 22, { strokeColor: "#495057" });
+caixa(0, Y + 100, 700, 170, "comando validar --mes\n\nconsulta lenta EXCEPT procedure = 0\nprocedure EXCEPT consulta lenta = 0  ✅", { cor: COR.verde, size: 20 });
+caixa(760, Y + 100, 780, 170, `Benchmark\n\nconsulta lenta: ${NUM.lenta} por mês\nclassificação: ${NUM.classifica} (${NUM.ganhoClass} mais rápida) 🚀\n12 meses (tabela 1x + 12 classificações): ${NUM.ganho12} mais rápido`, { cor: COR.amarelo, size: 22 });
+texto(0, Y + 300, "Lição: não aplique regra de negócio no grão mais fino se a regra é mensal — consolide uma vez, classifique quantas vezes precisar.", 22, { strokeColor: "#495057" });
 
 const arquivo = {
   type: "excalidraw", version: 2, source: "https://excalidraw.com",

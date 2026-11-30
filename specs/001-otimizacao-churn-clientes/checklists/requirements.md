@@ -32,5 +32,5 @@
 ## Notes
 
 - Ferramentas (Docker, Python, SQL, Excalidraw) são exigências explícitas do requisito do autor,
-  por isso aparecem citadas de forma genérica ("view", "rotina", "desenho"); detalhes ficam no plano.
+  por isso aparecem citadas de forma genérica ("consulta", "rotina", "desenho"); detalhes ficam no plano.
 - Ambiguidades de "novo" e "recorrente" resolvidas por suposição documentada em Assumptions.
