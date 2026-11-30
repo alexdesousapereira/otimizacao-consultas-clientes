@@ -98,7 +98,7 @@ Essa carga demora alguns minutos, então eu já deixei rodada. *(corte)*
 
 **[TELA]** `docker compose run --rm simulador status` — mostrar ~50 milhões em `nf`.
 
-Olha aí: {{LINHAS_NF}} itens de nota, {{LINHAS_DEV}} devoluções, 200 mil clientes, 36 meses de dados.
+Olha aí: ~50 milhões (49.988.862) itens de nota, 2,4 milhões de devoluções, 200 mil clientes, 36 meses de dados.
 
 ---
 
@@ -124,7 +124,7 @@ UPDATE param_analise SET mes_analise = DATE '2026-10-01';
 SELECT classificacao, count(*) FROM vw_classificacao_clientes_lenta GROUP BY 1;
 ```
 
-*(deixar o cronômetro rodando)* … e foi: **{{TEMPO_VIEW}}**. Na minha máquina, com dado sintético. No
+*(deixar o cronômetro rodando)* … e foi: **4 min 12 s**. Na minha máquina, com dado sintético. No
 caso real, com mais colunas, mais joins e um servidor concorrido, era mais de uma hora.
 
 **[TELA]** `resultados/plano_view_lenta_2026-10.txt` — mostrar as várias leituras de `nf` no plano.
@@ -152,7 +152,12 @@ que fechou.
 docker compose run --rm simulador consolidar
 ```
 
-Saímos de {{LINHAS_NF}} linhas pra **{{LINHAS_FAT}}**. É isso que faz a mágica.
+Saímos de ~50 milhões de linhas pra **4,2 milhões**. É isso que faz a mágica.
+
+E um detalhe que me pegou montando esse ambiente, e que vale ouro: repara no `ORDER BY ano_mes,
+id_cliente` no final do insert. Sem ele, as linhas iam pro disco embaralhadas, e ler "15 meses"
+fazia o banco pular página por página: **1,8 milhão** de acessos a buffer. Gravando ordenado, os
+dados de um mês ficam juntos e caiu pra **25 mil**. Mesma tabela, mesmo índice, só a ordem física.
 
 ---
 
@@ -170,7 +175,7 @@ E o resultado fica **gravado** na `classificacao_cliente`, por mês de análise.
 docker compose run --rm simulador classificar --mes 2026-10
 ```
 
-**{{TEMPO_CLASSIFICA}}**. *(pausa)* Isso mesmo.
+**9,0 s**. *(pausa)* Isso mesmo.
 
 ---
 
@@ -195,10 +200,10 @@ Zero e zero. **Idêntico**. Mesma regra de negócio, mesmos clientes, mesma clas
 
 | Etapa | Tempo |
 |-------|-------|
-| ANTES – view lenta | {{TEMPO_VIEW}} |
-| DEPOIS – consolidação só do mês | {{TEMPO_CONS_MES}} |
-| DEPOIS – classificação | {{TEMPO_CLASSIFICA}} |
-| **Ganho da rotina mensal** | **{{GANHO}}** |
+| ANTES – view lenta | 4 min 12 s |
+| DEPOIS – consolidação só do mês | 8,4 s |
+| DEPOIS – classificação | 9,0 s |
+| **Ganho da rotina mensal** | **15x mais rápida (classificação: 28x)** |
 
 E no dia a dia? O simulador tem o modo diário, que gera o dia seguinte:
 

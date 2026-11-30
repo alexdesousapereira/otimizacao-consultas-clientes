@@ -7,11 +7,11 @@ import { fileURLToPath } from "node:url";
 // Números do benchmark (atualize após rodar: docker compose run --rm simulador benchmark --mes 2026-10)
 const NUM = {
   linhasNf: "~50 milhões",
-  linhasFat: "~4,9 milhões",
-  view: "VIEW_LENTA",
-  consolidaMes: "CONS_MES",
-  classifica: "CLASSIFICA",
-  ganho: "GANHO",
+  linhasFat: "~4,2 milhões",
+  view: "4 min 12 s",
+  consolidaMes: "8,4 s",
+  classifica: "9,0 s",
+  ganho: "15x",
 };
 
 const els = [];

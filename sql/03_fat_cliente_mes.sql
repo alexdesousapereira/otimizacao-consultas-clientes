@@ -61,7 +61,10 @@ BEGIN
         WHERE dt_devolucao >= v_ini AND dt_devolucao < v_fim
         GROUP BY 1, 2
     ) mov
-    GROUP BY ano_mes, id_cliente;
+    GROUP BY ano_mes, id_cliente
+    -- Grava ordenado pela chave: as linhas de um mesmo mês ficam juntas no disco,
+    -- então ler "15 meses" vira leitura sequencial em vez de pular página por página.
+    ORDER BY ano_mes, id_cliente;
 
     GET DIAGNOSTICS v_linhas = ROW_COUNT;
     RAISE NOTICE 'fat_cliente_mes: % linhas geradas para % a %', v_linhas, v_ini, v_fim - 1;
